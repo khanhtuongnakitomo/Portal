@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, Clock, Sparkles, TriangleAlert, X } from 'lucide-react'
 import { useLookups, useStore } from '@/lib/store'
 import type { Room } from '@/lib/types'
-import { addDays, durationMin, fmtDate, fmtDuration, fmtRange, fromLocalInput, isWeekend, overlaps, parseHM, startOfDay, toLocalInput } from '@/lib/time'
+import { addDays, durationMin, fmtDate, fmtDuration, fmtRange, fromLocalInput, isClosedDay, overlaps, parseHM, startOfDay, toLocalInput } from '@/lib/time'
 import { Button, Dialog, Eyebrow, Field, Input, StatusChip, cx } from '@/components/ui'
 import { CATEGORY_PRESETS, type ActivityCategory } from './types'
 
@@ -82,7 +82,7 @@ function AssignmentDraft({ initial, onClose, onSuccess }: Omit<AssignActivityMod
       endDate: end,
       isValidRange: !!start && !!end && end > start,
       durationMinutes: start && end ? durationMin(start, end) : 0,
-      weekend: !!start && isWeekend(start),
+      weekend: !!start && isClosedDay(start),
     }
   }, [dateStr, startTime, endTime])
 

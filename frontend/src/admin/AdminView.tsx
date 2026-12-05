@@ -615,6 +615,29 @@ function RoomsPanel() {
   const [editing, setEditing] = useState<Room | null>(null)
   const [confirmArchive, setConfirmArchive] = useState<string | null>(null)
   const [updatingStatus, setUpdatingStatus] = useState(false)
+  const [confirmCloseAll, setConfirmCloseAll] = useState(false)
+
+  // Bulk open/close only touches listed rooms; archived (INACTIVE) rooms stay archived.
+  const listedRooms = rooms.filter((r) => r.status !== 'INACTIVE')
+  const allClosed = listedRooms.length > 0 && listedRooms.every((r) => r.status === 'MAINTENANCE')
+
+  const setAllRooms = async (status: 'AVAILABLE' | 'MAINTENANCE') => {
+    if (updatingStatus) return
+    setUpdatingStatus(true)
+    try {
+      for (const room of listedRooms.filter((r) => r.status !== status)) {
+        const error = await setRoomStatus(room.id, status)
+        if (error) {
+          notify(error, 'error')
+          return
+        }
+      }
+      notify(status === 'MAINTENANCE' ? t('admin.allRoomsClosed') : t('admin.allRoomsOpened'))
+      setConfirmCloseAll(false)
+    } finally {
+      setUpdatingStatus(false)
+    }
+  }
 
   const changeStatus = async (room: Room, status: RoomStatus) => {
     if (updatingStatus || room.status === status) return
@@ -637,6 +660,26 @@ function RoomsPanel() {
         eyebrow={t('admin.roomsEyebrow')}
         title={t('admin.rooms')}
         right={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+          {allClosed ? (
+            <Button variant="outline" disabled={updatingStatus} onClick={() => setAllRooms('AVAILABLE')}>
+              <Building2 size={14} /> {t('admin.openAllRooms')}
+            </Button>
+          ) : confirmCloseAll ? (
+            <>
+              <span className="text-[12px] text-plum">{t('admin.closeAllPrompt')}</span>
+              <Button size="xs" variant="plum" disabled={updatingStatus} onClick={() => setAllRooms('MAINTENANCE')}>
+                {t('admin.confirmCloseAll')}
+              </Button>
+              <Button size="xs" variant="ghost" disabled={updatingStatus} onClick={() => setConfirmCloseAll(false)}>
+                {t('admin.keep')}
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" disabled={updatingStatus || listedRooms.length === 0} onClick={() => setConfirmCloseAll(true)}>
+              <Lock size={14} /> {t('admin.closeAllRooms')}
+            </Button>
+          )}
           <Button
             onClick={() =>
               setEditing({
@@ -653,8 +696,15 @@ function RoomsPanel() {
           >
             <Plus size={14} /> {t('admin.newRoom')}
           </Button>
+          </div>
         }
       />
+
+      {allClosed && (
+        <div className="mb-3 flex items-center gap-2 rounded-[3px] border border-plum/40 bg-plum/10 p-2.5 font-mono text-[12px] font-semibold text-plum">
+          <Lock size={14} className="shrink-0" /> {t('admin.allRoomsClosedBanner')}
+        </div>
+      )}
 
 
       <div className="overflow-x-auto rounded-lg border border-edge bg-paper">

@@ -64,7 +64,7 @@ export function TopNav({ children }: { children?: ReactNode }) {
     <header className="sticky top-0 z-40 border-b border-rule bg-paper/95 shadow-nav backdrop-blur select-none">
       <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-3 lg:gap-5 px-4 sm:px-6 select-none">
         <a href={`#${homeFor(currentUser.role)}`} className="shrink-0 focus:outline-none select-none flex items-center" title={title}>
-          <BrandLockup size="md" />
+          <BrandLockup size="md" compactOnMobile />
         </a>
         <div className="hidden h-5 w-px bg-rule md:block shrink-0" />
         <nav className="hidden flex-1 items-center gap-1 md:flex select-none min-w-0 overflow-x-auto no-scrollbar">{children}</nav>
@@ -73,6 +73,9 @@ export function TopNav({ children }: { children?: ReactNode }) {
           <ProfileMenu />
         </div>
       </div>
+      {children && (
+        <nav className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-rule px-4 py-1.5 md:hidden">{children}</nav>
+      )}
     </header>
   )
 }

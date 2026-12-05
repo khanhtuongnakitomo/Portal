@@ -6,7 +6,8 @@ import { Role, UserStatus } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 export function createAuthMiddleware(prisma: PrismaService, jwtConfig: Environment['jwt']) {
-  const { secret, issuer, audience } = jwtConfig;
+  const { issuer, audience } = jwtConfig;
+  const { secret } = jwtConfig.access;
   const authenticate = async (req: Request, _res: Response, next: NextFunction) => {
     try {
       const authHeader = req.headers.authorization;

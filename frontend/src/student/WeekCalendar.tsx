@@ -3,7 +3,7 @@ import { ACTIVE_STATUSES, useStore } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { ConfirmBlockDayModal } from '@/manager/ConfirmBlockDayModal'
 import type { Booking, Room, RoomBlock, Settings } from '@/lib/types'
-import { addDays, at, campusParts, dayKey, daysBetween, durationMin, fmtDate, fmtDow, fmtDuration, fmtRange, fmtTime, isWeekend, minutesOfDay, overlaps, parseHM, sameDay, startOfDay } from '@/lib/time'
+import { addDays, at, campusParts, dayKey, daysBetween, durationMin, fmtDate, fmtDow, fmtDuration, fmtRange, fmtTime, isClosedDay, minutesOfDay, overlaps, parseHM, sameDay, startOfDay } from '@/lib/time'
 import { cx } from '@/components/ui'
 import { roomColor } from '@/components/RoomTabs'
 import { conflictBands, conflictMap, CONFLICT_COLORS, type ConflictInfo } from '@/lib/conflicts'
@@ -124,6 +124,7 @@ export function WeekCalendar({
   allRooms = false,
   rooms,
   loadVisibleRange = true,
+  rowHeight = ROW_H,
 }: {
   room: Room
   weekStart: Date
@@ -142,7 +143,10 @@ export function WeekCalendar({
   allRooms?: boolean
   rooms?: Room[]
   loadVisibleRange?: boolean
+  /** Pixel height of one 30-minute slot. */
+  rowHeight?: number
 }) {
+  const rowH = rowHeight
   const { setVisibleRange, createBlock, cancelBlock, notify } = useStore()
   const { t, locale } = useI18n()
   const [blockDay, setBlockDay] = useState<{ roomId: string; start: Date; end: Date } | null>(null)
@@ -185,7 +189,7 @@ export function WeekCalendar({
   const bookThrough = addDays(now, settings.maxAdvanceDays)
   const slotDate = (d: Date, s: number) => at(d, 0, Math.min(endMin, startMin + s * SLOT))
   const canSelect = (start: Date, end: Date) =>
-    !isWeekend(start) && (manager ? end > now : roomOpen && start > now && start <= bookThrough)
+    !isClosedDay(start) && (manager ? end > now : roomOpen && start > now && start <= bookThrough)
 
   const eventsByDay = useMemo(
     () =>
@@ -288,11 +292,11 @@ export function WeekCalendar({
 
   const slotFromEvent = (e: PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
-    return Math.min(slots - 1, Math.max(0, Math.floor((e.clientY - rect.top) / ROW_H)))
+    return Math.min(slots - 1, Math.max(0, Math.floor((e.clientY - rect.top) / rowH)))
   }
 
   const onDown = (di: number) => (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || isWeekend(days[di])) return
+    if (e.button !== 0 || isClosedDay(days[di])) return
     const s = slotFromEvent(e)
     if (!openSlot(di, s, s + 1)) {
       const start = slotDate(days[di], s)
@@ -358,10 +362,10 @@ export function WeekCalendar({
       : null
 
   const hours = Array.from({ length: Math.floor(spanSlots / 2) + 1 }, (_, i) => startMin + i * 60)
-  const gridH = spanSlots * ROW_H
+  const gridH = spanSlots * rowH
   const curMinutes = minutesOfDay(now)
   const isNowWithinOfficeHours = curMinutes >= startMin && curMinutes <= endMin
-  const nowTop = ((curMinutes - startMin) / SLOT) * ROW_H
+  const nowTop = ((curMinutes - startMin) / SLOT) * rowH
 
   return (
     <div className="min-w-[980px] select-none" data-cursor-zone>
@@ -373,7 +377,7 @@ export function WeekCalendar({
         </div>
         {days.map((d, di) => {
           const st = dayState(d)
-          const weekend = isWeekend(d)
+          const weekend = isClosedDay(d)
           const occ = dayOccupancyStats[di]
           const block = fullDayBlocks[di]
           const pendingN = manager ? eventsByDay[di].filter((e) => e.kind === 'booking' && e.booking.status === 'PENDING').length : 0
@@ -438,7 +442,7 @@ export function WeekCalendar({
                 'absolute right-2 font-mono text-[12px] font-semibold text-ink',
                 m === startMin ? 'translate-y-0.5' : m === endMin ? '-translate-y-[100%]' : '-translate-y-1/2',
               )}
-              style={{ top: ((m - startMin) / SLOT) * ROW_H }}
+              style={{ top: ((m - startMin) / SLOT) * rowH }}
             >
               {String(Math.floor(m / 60)).padStart(2, '0')}:{String(m % 60).padStart(2, '0')}
             </div>
@@ -448,7 +452,7 @@ export function WeekCalendar({
         {/* Day columns */}
         {days.map((d, di) => {
           const st = dayState(d)
-          const weekend = isWeekend(d)
+          const weekend = isClosedDay(d)
           const enabled = !weekend && (manager ? st !== 'past' : roomOpen && st !== 'past' && st !== 'beyond')
           return (
             <div
@@ -473,7 +477,7 @@ export function WeekCalendar({
                   'absolute inset-x-0 border-t',
                   s % 2 === 0 ? 'border-rule' : 'border-dashed border-rule/60',
                 )
-                const style = { top: s * ROW_H, height: Math.min(ROW_H, gridH - s * ROW_H) }
+                const style = { top: s * rowH, height: Math.min(rowH, gridH - s * rowH) }
                 return slot ? (
                   <button
                     key={s}
@@ -513,8 +517,8 @@ export function WeekCalendar({
                     style={{
                       left: `${left * 100}%`,
                       width: `${(right - left) * 100}%`,
-                      top: durationMin(at(d, open.h, open.m), start) / SLOT * ROW_H,
-                      height: durationMin(start, end) / SLOT * ROW_H,
+                      top: durationMin(at(d, open.h, open.m), start) / SLOT * rowH,
+                      height: durationMin(start, end) / SLOT * rowH,
                     }}
                   >
                     <span className="relative z-20 block w-fit max-w-full truncate bg-paper/95 px-0.5 font-mono text-[8px] font-bold text-danger">
@@ -526,8 +530,8 @@ export function WeekCalendar({
 
               {/* Events with Multi-lane side-by-side positioning */}
               {eventsWithLayoutByDay[di].map(({ ev, lane, totalLanes }) => {
-                const top = ((minutesOfDay(ev.start) - startMin) / SLOT) * ROW_H
-                const height = (durationMin(ev.start, ev.end) / SLOT) * ROW_H
+                const top = ((minutesOfDay(ev.start) - startMin) / SLOT) * rowH
+                const height = (durationMin(ev.start, ev.end) / SLOT) * rowH
                 const evRoomId = ev.kind === 'booking' ? ev.booking.roomId : ev.block.roomId
                 const evRoom = roomById.get(evRoomId)
                 const firmClash = ev.kind === 'booking' && ev.booking.status === 'PENDING' && roomOccupied(di, evRoomId, ev.start, ev.end)
@@ -568,7 +572,7 @@ export function WeekCalendar({
               {sel && sel.day === di && !weekend && (
                 <div
                   className="pointer-events-none absolute inset-x-1 z-30 flex flex-col justify-between rounded-sm border-[2px] border-accent bg-tint/90 px-2.5 py-1.5 shadow-md"
-                  style={{ top: sel.a * ROW_H + 1, height: (sel.b - sel.a) * ROW_H - 2 }}
+                  style={{ top: sel.a * rowH + 1, height: (sel.b - sel.a) * rowH - 2 }}
                 >
                   <div className="font-mono text-[12px] font-bold text-ink-blue">
                     {fmtTime(slotDate(d, sel.a))}–{fmtTime(slotDate(d, sel.b))}

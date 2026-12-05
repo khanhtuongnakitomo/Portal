@@ -68,8 +68,8 @@ Mẫu thực thi nằm tại `backend/src/notifications/booking-decision-email.t
 - Chạy `pnpm prisma:generate`, `pnpm db:deploy`, `pnpm build` từ `backend` trước khi khởi động
   bản backend mới. Migration email thêm hai giá trị enum; migration chế độ cá nhân thêm
   `is_event` và đánh dấu các booking cũ của staff là hoạt động chính thức.
-- Giữ cấu hình Resend đang có. Khi chưa xác minh domain, `onboarding@resend.dev` chỉ gửi tới
-  email chủ tài khoản Resend; gửi tới email sinh viên khác cần domain gửi đã xác minh.
+- Email được gửi từ tài khoản Gmail trong `GMAIL_USER` bằng app password, tới bất kỳ địa chỉ nào
+  (kể cả `@hcmut.edu.vn`); không cần domain riêng. Thiết lập: [backend/README.md](../backend/README.md#email-thông-báo-qua-gmail).
 
 Kiểm tra từ `backend`: `pnpm lint`, `pnpm test --runInBand`, `pnpm test:e2e --runInBand`, `pnpm build`.
 E2E cần database kiểm thử riêng; kiểm tra `DATABASE_URL`/`DIRECT_URL` trước khi chạy.

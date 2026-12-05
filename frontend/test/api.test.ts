@@ -78,3 +78,43 @@ test('sends personal mode explicitly and maps the server booking', async () => {
   assert.equal(booking.isMine, true)
   assert.equal(booking.passCode, null)
 })
+
+test('renews an expired access token once and retries the request with the new one', async () => {
+  const seen: Array<string | undefined> = []
+  globalThis.fetch = async (_url, options) => {
+    const auth = (options?.headers as Record<string, string>).Authorization
+    seen.push(auth)
+    return auth === 'Bearer fresh-token'
+      ? new Response(JSON.stringify({ id: 'saved-booking', roomId: 'room-1', userId: 'u', status: 'PENDING', kind: 'STUDENT', isEvent: false }), { status: 201 })
+      : new Response(JSON.stringify({ message: 'Unauthorized' }), { status: 401 })
+  }
+  let expired = false
+  let renewals = 0
+  const result = await createApi('stale-token', () => { expired = true }, 'u', async () => { renewals++; return 'fresh-token' }).apiCreateBooking(dto)
+  assert.ok(result.ok)
+  assert.equal(renewals, 1)
+  assert.equal(expired, false)
+  assert.deepEqual(seen, ['Bearer stale-token', 'Bearer fresh-token'])
+})
+
+test('signs out when the session cannot be renewed', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify({ message: 'Unauthorized' }), { status: 401 })
+  let expired = false
+  const result = await createApi('stale-token', () => { expired = true }, 'u', async () => null).apiCreateBooking(dto)
+  assert.equal(expired, true)
+  assert.equal(result.ok, false)
+})
+
+test('sends cookies with every request so the refresh cookie reaches the auth routes', async () => {
+  const calls: Array<{ url: string; credentials?: RequestCredentials }> = []
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), credentials: options?.credentials })
+    return new Response(JSON.stringify({ accessToken: 'a', expiresIn: 900, user: { id: 'u', email: 'u@example.com', fullName: 'U', role: 'USER' } }), { status: 200 })
+  }
+  assert.ok((await publicApi.apiRefresh()).ok)
+  await publicApi.apiLogout()
+  assert.deepEqual(calls, [
+    { url: '/api/v1/auth/refresh', credentials: 'include' },
+    { url: '/api/v1/auth/logout', credentials: 'include' },
+  ])
+})

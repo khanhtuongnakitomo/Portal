@@ -1,5 +1,4 @@
 const en = {
-  heroBody: 'Choose an open time in the weekly calendar or start a new reservation. After approval, use your digital pass to collect the physical key at the manager’s office.',
   step1: 'Choose an open calendar slot or start a new reservation.',
   step2: 'Enter the purpose, number of attendees, and any required member IDs.',
   step3: 'Check My bookings for your reservation status and pickup pass.',
@@ -126,7 +125,6 @@ const en = {
 }
 
 const vi = {
-  heroBody: 'Chọn khung giờ trống trên lịch tuần hoặc tạo lượt đặt mới. Khi được duyệt, dùng thẻ điện tử để nhận chìa khóa tại văn phòng quản lý.',
   step1: 'Chọn khung giờ trống trên lịch hoặc tạo lượt đặt mới.',
   step2: 'Nhập mục đích, số người tham dự và mã thành viên nếu được yêu cầu.',
   step3: 'Xem trạng thái đặt phòng và thẻ nhận chìa khóa trong mục Lượt đặt của tôi.',

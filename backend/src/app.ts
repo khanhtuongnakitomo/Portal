@@ -1,11 +1,18 @@
 import cors from 'cors';
-import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import express, {
+  type CookieOptions,
+  type Express,
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express';
 import helmet from 'helmet';
 import { AuditService } from './audit/audit.service.js';
 import { ListAuditLogsDto } from './audit/dto/list-audit-logs.dto.js';
-import { AuthService } from './auth/auth.service.js';
+import { AuthService, type AuthSession } from './auth/auth.service.js';
 import { LoginDto } from './auth/dto/login.dto.js';
 import { RegisterDto } from './auth/dto/register.dto.js';
+import { readCookie, REFRESH_COOKIE } from './auth/refresh-cookie.js';
 import { BookingsService } from './bookings/bookings.service.js';
 import { CalendarQueryDto } from './bookings/dto/calendar-query.dto.js';
 import { CreateBookingDto } from './bookings/dto/create-booking.dto.js';
@@ -19,8 +26,6 @@ import {
 import { NotFoundException, ServiceUnavailableException } from './common/http-exceptions.js';
 import { validateDto, validateUuid } from './common/validate.js';
 import { validateEnvironment, type Environment } from './config/environment.js';
-import { createDevRouter } from './dev/dev.router.js';
-import { requireLocalClient } from './dev/local-client.middleware.js';
 import { Role } from './generated/prisma/client.js';
 import { authRateLimit } from './middleware/auth-rate-limit.middleware.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
@@ -56,10 +61,6 @@ export function createApp(
   customPrisma?: PrismaService,
   environment: Environment = validateEnvironment(process.env),
 ): { app: Express; prisma: PrismaService } {
-  if (environment.devToolsEnabled && process.env.NODE_ENV === 'production') {
-    throw new Error('DEV_TOOLS_ENABLED cannot be true in production');
-  }
-
   const prisma = customPrisma ?? new PrismaService(environment.databaseUrl);
   const authService = new AuthService(prisma, environment.jwt);
   const usersService = new UsersService(prisma);
@@ -75,12 +76,28 @@ export function createApp(
     environment.jwt,
   );
 
+  // The refresh token lives in an httpOnly cookie that only the auth routes receive.
+  const refreshCookieOptions: CookieOptions = {
+    httpOnly: true,
+    secure: environment.secureCookies,
+    sameSite: 'strict',
+    path: `${environment.apiPrefix}/auth`,
+  };
+  const sendSession = (res: Response, status: number, session: AuthSession) => {
+    const { refresh, ...body } = session;
+    if (refresh) {
+      res.cookie(REFRESH_COOKIE, refresh.token, {
+        ...refreshCookieOptions,
+        maxAge: refresh.expiresIn * 1000,
+      });
+    }
+    res.set('Cache-Control', 'no-store');
+    res.status(status).json(body);
+  };
+
   const app: Express = express();
   app.set('trust proxy', environment.trustProxy);
   app.use(helmet());
-  if (environment.devToolsEnabled) {
-    app.use(environment.apiPrefix, express.Router().use('/dev', requireLocalClient));
-  }
   app.use(cors({ origin: environment.corsOrigins, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
 
@@ -109,8 +126,7 @@ export function createApp(
     authRateLimit(5),
     wrap(async (req, res) => {
       const dto = await validateDto(RegisterDto, req.body);
-      const result = await authService.register(dto);
-      res.status(201).json(result);
+      sendSession(res, 201, await authService.register(dto));
     }),
   );
 
@@ -120,8 +136,29 @@ export function createApp(
     authRateLimit(10, true),
     wrap(async (req, res) => {
       const dto = await validateDto(LoginDto, req.body);
-      const result = await authService.login(dto);
-      res.status(200).json(result);
+      sendSession(res, 200, await authService.login(dto));
+    }),
+  );
+
+  router.post(
+    '/auth/refresh',
+    authRateLimit(30),
+    wrap(async (req, res) => {
+      try {
+        sendSession(res, 200, await authService.refresh(readCookie(req, REFRESH_COOKIE)));
+      } catch (error) {
+        res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
+        throw error;
+      }
+    }),
+  );
+
+  router.post(
+    '/auth/logout',
+    wrap(async (req, res) => {
+      await authService.logout(readCookie(req, REFRESH_COOKIE));
+      res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
+      res.status(204).end();
     }),
   );
 
@@ -465,10 +502,6 @@ export function createApp(
       res.json(result);
     }),
   );
-
-  if (environment.devToolsEnabled) {
-    router.use('/dev', createDevRouter(prisma, authService));
-  }
 
   app.use(environment.apiPrefix, router);
   app.use(environment.apiPrefix, (_req, _res, next) => next(new NotFoundException()));

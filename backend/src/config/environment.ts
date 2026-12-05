@@ -1,6 +1,15 @@
 import { isIP } from 'node:net';
 
-const exampleAccessSecret = 'replace-with-' + 'at-least-32-random-characters-access';
+const exampleSecrets = new Set([
+  'replace-with-' + 'at-least-32-random-characters-access',
+  'replace-with-' + 'at-least-32-random-characters-refresh',
+]);
+
+export interface JwtTokenConfig {
+  secret: string;
+  /** Lifetime in seconds. */
+  expiresIn: number;
+}
 
 export interface Environment {
   databaseUrl: string;
@@ -8,16 +17,62 @@ export interface Environment {
   apiPrefix: string;
   corsOrigins: string[];
   trustProxy: false | number | string;
-  devToolsEnabled: boolean;
+  /** Mark auth cookies Secure (HTTPS only). On in production. */
+  secureCookies: boolean;
   email: {
-    provider: { apiKey: string; from: string; replyTo?: string };
+    provider: { user: string; appPassword: string; fromName: string; replyTo?: string };
     worker: { frontendUrl: string; batchSize: number; maxAttempts: number };
   } | null;
   jwt: {
-    secret: string;
-    expiresIn: number;
+    access: JwtTokenConfig;
+    refresh: JwtTokenConfig;
     issuer?: string;
     audience?: string;
+  };
+}
+
+const durationUnits: Record<string, number> = { s: 1, m: 60, h: 3_600, d: 86_400 };
+
+/** Parses "900", "15m", "8h" or "7d" into seconds. */
+export function parseDuration(value: string, key: string): number {
+  const match = /^(\d+)\s*([smhd])?$/i.exec(value.trim());
+  const seconds = match ? Number(match[1]) * durationUnits[(match[2] ?? 's').toLowerCase()] : NaN;
+  if (!Number.isSafeInteger(seconds) || seconds <= 0) {
+    throw new Error(`${key} must be a duration such as 900, 15m, 8h or 7d`);
+  }
+  return seconds;
+}
+
+function jwtSecret(config: NodeJS.ProcessEnv, key: string): string {
+  const secret = config[key]?.trim();
+  if (!secret) throw new Error(`Missing required environment variable: ${key}`);
+  if (secret.length < 32 || exampleSecrets.has(secret)) {
+    throw new Error(`${key} must be at least 32 characters and not the example value`);
+  }
+  return secret;
+}
+
+function parseJwt(config: NodeJS.ProcessEnv): Environment['jwt'] {
+  const access = {
+    secret: jwtSecret(config, 'JWT_ACCESS_SECRET'),
+    expiresIn: parseDuration(config.JWT_ACCESS_EXPIRES_IN ?? '15m', 'JWT_ACCESS_EXPIRES_IN'),
+  };
+  const refresh = {
+    secret: jwtSecret(config, 'JWT_REFRESH_SECRET'),
+    expiresIn: parseDuration(config.JWT_REFRESH_EXPIRES_IN ?? '7d', 'JWT_REFRESH_EXPIRES_IN'),
+  };
+  if (access.secret === refresh.secret) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
+  }
+  if (access.expiresIn < 60) throw new Error('JWT_ACCESS_EXPIRES_IN must be at least 60 seconds');
+  if (refresh.expiresIn <= access.expiresIn) {
+    throw new Error('JWT_REFRESH_EXPIRES_IN must be longer than JWT_ACCESS_EXPIRES_IN');
+  }
+  return {
+    access,
+    refresh,
+    issuer: config.JWT_ISSUER?.trim() || undefined,
+    audience: config.JWT_AUDIENCE?.trim() || undefined,
   };
 }
 
@@ -64,56 +119,47 @@ function parseEmail(config: NodeJS.ProcessEnv): Environment['email'] {
     if (!value) throw new Error(`Missing required environment variable: ${key}`);
     return value;
   };
-  const apiKey = required('RESEND_API_KEY');
-  const from = required('EMAIL_FROM');
+  const user = required('GMAIL_USER').toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user)) {
+    throw new Error('GMAIL_USER must be the full sending address, e.g. tneportal@gmail.com');
+  }
+  // Google shows app passwords as four groups of four letters; spaces are optional.
+  const appPassword = required('GMAIL_APP_PASSWORD').replace(/\s+/g, '');
+  if (!/^[a-z\d]{16}$/i.test(appPassword)) {
+    throw new Error('GMAIL_APP_PASSWORD must be the 16-character app password from Google');
+  }
+  const fromName = config.EMAIL_FROM_NAME?.trim() || 'TNE Portal';
+  if (/[\r\n"<>]/.test(fromName)) {
+    throw new Error('EMAIL_FROM_NAME must not contain line breaks, quotes or angle brackets');
+  }
   const frontendUrl = required('FRONTEND_URL');
   if (!URL.canParse(frontendUrl) || !['http:', 'https:'].includes(new URL(frontendUrl).protocol)) {
     throw new Error('FRONTEND_URL must be an absolute HTTP(S) URL');
   }
   return {
-    provider: { apiKey, from, replyTo: config.EMAIL_REPLY_TO?.trim() || undefined },
+    provider: { user, appPassword, fromName, replyTo: config.EMAIL_REPLY_TO?.trim() || undefined },
     worker: { frontendUrl, batchSize, maxAttempts },
   };
 }
 
 export function validateEnvironment(config: NodeJS.ProcessEnv): Environment {
-  const devToolsEnabled = config.DEV_TOOLS_ENABLED === 'true';
-  if (devToolsEnabled && config.NODE_ENV === 'production') {
-    throw new Error('DEV_TOOLS_ENABLED cannot be true in production');
-  }
-
   const databaseUrl = config.DATABASE_URL;
   if (!databaseUrl?.trim()) throw new Error('Missing required environment variable: DATABASE_URL');
 
-  const secret = config.JWT_ACCESS_SECRET;
-  if (!secret?.trim()) throw new Error('Missing required environment variable: JWT_ACCESS_SECRET');
-  if (secret.trim().length < 32 || secret.trim() === exampleAccessSecret) {
-    throw new Error('JWT_ACCESS_SECRET must be at least 32 characters and not the example value');
-  }
-
   const port = Number(config.PORT ?? 3000);
-  const expiresIn = Number(config.JWT_ACCESS_TTL_SECONDS ?? 28_800);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT is invalid');
-  if (!Number.isSafeInteger(expiresIn) || expiresIn < 300) {
-    throw new Error('JWT_ACCESS_TTL_SECONDS must be an integer of at least 300');
-  }
 
   return {
     databaseUrl,
     port,
     apiPrefix: `/${(config.API_PREFIX || 'api/v1').replace(/^\/+|\/+$/g, '')}`,
     trustProxy: parseTrustProxy(config.TRUST_PROXY ?? 'loopback'),
-    devToolsEnabled,
+    secureCookies: config.NODE_ENV === 'production',
     email: parseEmail(config),
     corsOrigins: (config.CORS_ORIGINS ?? '')
       .split(',')
       .map((origin) => origin.trim())
       .filter(Boolean),
-    jwt: {
-      secret,
-      expiresIn,
-      issuer: config.JWT_ISSUER?.trim() || undefined,
-      audience: config.JWT_AUDIENCE?.trim() || undefined,
-    },
+    jwt: parseJwt(config),
   };
 }

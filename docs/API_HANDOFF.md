@@ -17,7 +17,7 @@ Access token được trả trong JSON và gửi bằng:
 Authorization: Bearer <accessToken>
 ```
 
-Backend không có refresh token/cookie. `expiresIn` mặc định là `28800` giây (8 giờ). Nếu request có phiên đăng nhập nhận `401`, xóa phiên và đưa người dùng về trang login. Logout xóa token và toàn bộ dữ liệu của phiên ở frontend.
+Access token sống ngắn (`expiresIn` mặc định `900` giây). Refresh token nằm trong cookie `HttpOnly` `tne_refresh`, chỉ gửi tới `/api/v1/auth/*`; mọi `fetch` dùng `credentials: 'include'`. Trước khi access token hết hạn, hoặc khi một request có phiên nhận `401`, gọi `POST /auth/refresh` một lần rồi thử lại request. Chỉ khi refresh trả `401` mới xóa phiên và đưa người dùng về trang login. Logout gọi `POST /auth/logout` rồi xóa toàn bộ dữ liệu của phiên ở frontend.
 
 ## Auth
 
@@ -56,7 +56,7 @@ Register/login đều trả:
 ```json
 {
   "accessToken": "jwt",
-  "expiresIn": 28800,
+  "expiresIn": 900,
   "user": {
     "id": "uuid",
     "email": "student@school.edu.vn",
@@ -68,6 +68,17 @@ Register/login đều trả:
 }
 ```
 
+Response kèm header `Set-Cookie: tne_refresh=...` (refresh token, không có trong JSON).
+
+### Refresh và logout
+
+```http
+POST /auth/refresh
+POST /auth/logout
+```
+
+Không có body. `refresh` đọc cookie `tne_refresh`, trả cùng cấu trúc như login và đặt cookie mới (xoay vòng); trả `401` khi phiên đã hết hạn, bị thu hồi hoặc tài khoản bị đình chỉ. Hai tab refresh cùng lúc vẫn an toàn: request đến sau nhận access token mới nhưng không đổi cookie. `logout` thu hồi phiên, xóa cookie và luôn trả `204`.
+
 ### Hồ sơ cá nhân
 
 `GET /users/me` trả hồ sơ của người đang đăng nhập. `PATCH /users/me` yêu cầu bearer token,
@@ -75,20 +86,9 @@ chỉ nhận `{ "fullName": "Nguyen Van B" }` (chuỗi 2–120 ký tự sau khi 
 cấu trúc với `GET /users/me`. Thành công ghi audit `USER_PROFILE_UPDATED`. Mọi trường
 khác trả `400`; `studentCode` chỉ admin có thể đổi qua `/admin/users/:id/role`.
 
-## Demo accounts local
+## Tài khoản
 
-Xem [danh sách email demo và cách cấu hình](../backend/README.md#tài-khoản-demo-và-reset-local). Demo chỉ dùng với database local dùng thử.
-
-## Developer mode
-
-Chỉ bật cho môi trường phát triển local bằng `DEV_TOOLS_ENABLED=true`; xem [hướng dẫn bật và giới hạn truy cập](../backend/README.md#developer-mode). Các route sau nằm dưới `/api/v1`:
-
-- `GET /dev/status` → `{ enabled: true }`.
-- `GET /dev/accounts` → `{ accounts: [{ id, email, fullName, role, studentCode, kind }] }`, `kind` là `DEV`, `MOCK` hoặc `USER`.
-- `POST /dev/login` nhận `{ role }` (`USER`, `MANAGER`, `ADMIN`) hoặc `{ userId }` của tài khoản đang hoạt động; trả cùng cấu trúc như `/auth/login`, với audit action `DEV_LOGIN`.
-- `POST /dev/mock-data` nhận `{ days? }` (1–10 ngày làm việc, mặc định 5), trả `{ created: { students, bookings, blocks }, skipped }`.
-- `DELETE /dev/mock-data` → `{ deleted: { bookings, users, blocks } }`. Xóa booking và lịch sử của tài khoản mock/dev, block do mock staff tạo và tài khoản mock; giữ lại ba tài khoản dev.
-  Dữ liệu khác được giữ lại; các trường tham chiếu tới tài khoản mock đã xóa được chuyển sang `dev.admin@dev.local`.
+Không có tài khoản demo hay developer mode. Người dùng đăng ký qua `POST /auth/register`; admin đầu tiên được tạo bằng `pnpm user:promote <email> ADMIN` (xem [hướng dẫn backend](../backend/README.md#tài-khoản-và-admin-đầu-tiên)).
 
 ## Enums dùng trong UI
 
@@ -215,7 +215,7 @@ Email booking mới liên kết tới `${FRONTEND_URL}/#/manager`, khớp hash r
 
 Khi duyệt/từ chối thành công, backend tạo email outbox cho sinh viên sở hữu booking trong
 cùng transaction (`BOOKING_APPROVED` / `BOOKING_REJECTED`). Áp dụng cả các booking bị tự
-từ chối do hoạt động chính thức, lịch cạnh tranh hoặc khóa phòng. Worker gửi qua Resend
+từ chối do hoạt động chính thức, lịch cạnh tranh hoặc khóa phòng. Worker gửi qua Gmail SMTP
 sau commit, link `${FRONTEND_URL}/#/student`; API và payload review giữ nguyên.
 Mẫu email và hướng dẫn triển khai: [BOOKING_EMAILS.md](BOOKING_EMAILS.md).
 
@@ -301,12 +301,12 @@ Mọi lỗi API trả JSON `{ statusCode, message, error }`:
 - `404`: resource hoặc route dưới API prefix không tồn tại.
 - `409`: trùng lịch, room bị block hoặc state đã thay đổi.
 - `413`: JSON body vượt giới hạn 100 KiB.
-- `429`: `/auth/login` giới hạn 10 lần/phút theo IP và email, `/auth/register` 5 lần/phút theo IP. Dùng `Retry-After` để biết còn bao nhiêu giây trước khi thử lại.
+- `429`: `/auth/login` giới hạn 10 lần/phút theo IP và email, `/auth/register` 5 lần/phút theo IP, `/auth/refresh` 30 lần/phút theo IP. Dùng `Retry-After` để biết còn bao nhiêu giây trước khi thử lại.
 
 ## Frontend acceptance checklist
 
 - Calendar render booking và room block đúng timezone Việt Nam.
-- Login/register lưu `accessToken`, `expiresIn`, `user`; logout xóa toàn bộ state local.
+- Login/register/refresh lưu `accessToken`, `expiresIn`, `user`; không lưu refresh token (đã ở cookie). Logout gọi `/auth/logout` rồi xóa toàn bộ state local.
 - Route guard dựa trên `user.role` do API trả về, không tự tin role decode từ JWT.
 - Không cho user tự chọn role khi đăng ký; `studentCode` là bắt buộc.
 - Manager dashboard có approval queue, today's tracker và overdue badge.

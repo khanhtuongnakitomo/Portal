@@ -151,14 +151,19 @@ export function overlaps(aStart: string | Date, aEnd: string | Date, bStart: str
   return new Date(aStart) < new Date(bEnd) && new Date(bStart) < new Date(aEnd)
 }
 
-export function isWeekend(d: Date): boolean {
-  const day = dowOf(d)
-  return day === 0 || day === 6
+/**
+ * Campus days that cannot be booked, 0 = Sunday … 6 = Saturday, in campus time.
+ * Empty: rooms are open every day of the week, weekends included.
+ */
+export const CLOSED_WEEKDAYS: readonly number[] = []
+
+export function isClosedDay(d: Date): boolean {
+  return CLOSED_WEEKDAYS.includes(dowOf(d))
 }
 
+/** First bookable day on or after `d`. */
 export function ensureWorkday(d: Date): Date {
-  const day = dowOf(d)
-  if (day === 6) return addDays(d, 2)
-  if (day === 0) return addDays(d, 1)
-  return new Date(d)
+  let day = new Date(d)
+  for (let i = 0; i < 7 && isClosedDay(day); i++) day = addDays(day, 1)
+  return day
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ComponentType } from 'react'
+import { useEffect } from 'react'
 import { StoreProvider, useStore } from '@/lib/store'
 import { I18nProvider, useI18n } from '@/lib/i18n'
 import { AccessDenied, ConnectionStatus, Footer, Toasts, homeFor, routeRole, useHashRoute, type Route } from '@/components/Shell'
@@ -9,13 +9,6 @@ import { AdminView } from '@/admin/AdminView'
 import { ProfileView } from '@/components/ProfileView'
 import { AuroraBackdrop, CursorField } from '@/components/effects'
 import { canAccessRoute } from '@/lib/permissions'
-
-let LocalDevPanel: ComponentType<{ go: (route: Route) => void }> | undefined
-if (import.meta.env.DEV) {
-  if (['localhost', '127.0.0.1', '[::1]', '::1'].includes(window.location.hostname)) {
-    LocalDevPanel = lazy(() => import('@/dev/DevPanel'))
-  }
-}
 
 function Router() {
   const { currentUser, sessionRecovery } = useStore()
@@ -50,11 +43,6 @@ function Router() {
       {currentUser && <Footer />}
       <Toasts />
       <CursorField />
-      {import.meta.env.DEV && LocalDevPanel && (
-        <Suspense fallback={null}>
-          <LocalDevPanel go={go} />
-        </Suspense>
-      )}
     </div>
   )
 }

@@ -20,7 +20,7 @@ Các thay đổi chính:
 - Bỏ `refresh_tokens` và `system_settings.key_pickup_window_minutes`.
 - `bookings.status` quản lý cả quy trình duyệt phòng và chìa khóa; không còn `key_status`.
 - `bookings.is_event` phân biệt hoạt động chính thức với booking cá nhân; không suy ra từ role hiện tại của chủ booking.
-- `notification_outbox` lưu email booking mới và kết quả duyệt/từ chối trong cùng transaction và cho phép worker Resend retry an toàn.
+- `notification_outbox` lưu email booking mới và kết quả duyệt/từ chối trong cùng transaction và cho phép worker Gmail SMTP retry an toàn.
 
 ## Quy tắc cần nhớ
 

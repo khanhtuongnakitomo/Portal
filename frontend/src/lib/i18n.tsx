@@ -3,7 +3,6 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { studentTranslations } from '../student/studentTranslations'
 import { staffTranslations } from '../manager/staffTranslations'
 import { adminTranslations } from '../admin/adminTranslations'
-import { devTranslations } from '../dev/devTranslations'
 
 export type Locale = 'vi' | 'en'
 
@@ -12,7 +11,6 @@ export const translations = {
   vi: {
     staff: staffTranslations.vi,
     admin: adminTranslations.vi,
-    dev: import.meta.env.DEV ? devTranslations.vi : {},
     core: {
       combined: 'Tổng hợp {rooms}',
       MAINTENANCE: 'Đang bảo trì',
@@ -75,7 +73,7 @@ export const translations = {
       invalidEnd: 'Giờ kết thúc phải sau giờ bắt đầu.',
       pastStart: 'Giờ bắt đầu phải ở tương lai.',
       advance: 'Có thể đặt phòng trước tối đa {n} ngày.',
-      workday: 'Lịch đặt phải bắt đầu và kết thúc trong cùng một ngày làm việc.',
+      workday: 'Lịch đặt phải bắt đầu và kết thúc trong cùng một ngày.',
       openHours: 'Chọn khung giờ từ {open} đến {close}.',
       duration: 'Thời lượng đặt phòng tối đa là {n} phút.',
       blocked: 'Phòng bị khóa trong khung giờ này.',
@@ -180,8 +178,6 @@ export const translations = {
       searchPlaceholder: 'Tìm SV, MSSV...',
     },
     student: {
-      eyebrow: 'KHÔNG GIAN SINH VIÊN · ĐẶT PHÒNG HỌC',
-      heroTitle: 'Đặt phòng học. Nhận chìa khóa.',
       allRooms: 'TẤT CẢ PHÒNG',
       combined: 'Tổng hợp 601 · 602 · 605',
       approval: 'DUYỆT BỞI',
@@ -228,9 +224,7 @@ export const translations = {
       memberNum: 'THÀNH VIÊN',
     },
     profile: {
-      eyebrow: '01 / TÀI KHOẢN · CÀI ĐẶT',
       title: 'Hồ sơ cá nhân & Mã số sinh viên',
-      body: 'Quản lý thông tin định danh chính thức, mã số sinh viên HCMUT & UTS, và thông tin tài khoản trên hệ thống TNE - UTS.',
       officialIdentity: '01 / ĐỊNH DANH HỌC THUẬT CHÍNH THỨC',
       cardSubtitle: 'Xác thực tài khoản & Thẻ sinh viên',
       fullNameLabel: 'HỌ VÀ TÊN',
@@ -318,7 +312,6 @@ export const translations = {
   en: {
     staff: staffTranslations.en,
     admin: adminTranslations.en,
-    dev: import.meta.env.DEV ? devTranslations.en : {},
     core: {
       combined: '{rooms} combined',
       MAINTENANCE: 'Maintenance',
@@ -381,7 +374,7 @@ export const translations = {
       invalidEnd: 'End time must be after start time.',
       pastStart: 'Start time must be in the future.',
       advance: 'Bookings can be made up to {n} days in advance.',
-      workday: 'Bookings must start and end on the same workday.',
+      workday: 'Bookings must start and end on the same day.',
       openHours: 'Choose a time between {open} and {close}.',
       duration: 'Bookings can last up to {n} minutes.',
       blocked: 'This room is blocked during that time.',
@@ -486,8 +479,6 @@ export const translations = {
       searchPlaceholder: 'Search student, ID...',
     },
     student: {
-      eyebrow: 'STUDENT WORKSPACE · ROOM RESERVATION',
-      heroTitle: 'Reserve a room. Collect the key.',
       allRooms: 'ALL ROOMS',
       combined: '601 · 602 · 605 Combined',
       approval: 'APPROVAL',
@@ -534,9 +525,7 @@ export const translations = {
       memberNum: 'MEMBER',
     },
     profile: {
-      eyebrow: '01 / ACCOUNT · SETTINGS',
       title: 'Personal Profile & Institutional Credentials',
-      body: 'Manage your official identity, institutional student IDs, and credential details registered in the UTS-TNE facility booking ledger.',
       officialIdentity: '01 / OFFICIAL ACADEMIC IDENTITY',
       cardSubtitle: 'Account & Identity Verification',
       fullNameLabel: 'FULL NAME',

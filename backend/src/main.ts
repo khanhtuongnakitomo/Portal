@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import './config/load-environment.js';
 import { createApp } from './app.js';
 import { validateEnvironment } from './config/environment.js';
+import { GmailEmailProvider } from './notifications/gmail-email.provider.js';
 import { NotificationWorkerService } from './notifications/notification-worker.service.js';
-import { ResendEmailProvider } from './notifications/resend-email.provider.js';
 
 const environment = validateEnvironment(process.env);
 const { port, apiPrefix } = environment;
@@ -11,7 +11,7 @@ const { app, prisma } = createApp(undefined, environment);
 const notificationWorker = environment.email
   ? new NotificationWorkerService(
       prisma,
-      new ResendEmailProvider(environment.email.provider),
+      new GmailEmailProvider(environment.email.provider),
       environment.email.worker,
     )
   : null;

@@ -10,7 +10,7 @@ import {
 import { useStore } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { Eyebrow, Field, Input, Tag } from './ui'
-import { NavItem, PageHeader, TopNav, homeFor, type Route } from './Shell'
+import { NavItem, TopNav, homeFor, type Route } from './Shell'
 import { UtsLogo } from './UtsLogo'
 
 export function ProfileView({ go }: { go: (r: Route) => void }) {
@@ -74,9 +74,9 @@ export function ProfileView({ go }: { go: (r: Route) => void }) {
       </TopNav>
 
       {/* Main Container */}
-      <main className="mx-auto max-w-[1440px] px-6 py-10">
+      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
         {/* Navigation Breadcrumb & Back action */}
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => go(backRoute)}
@@ -93,14 +93,10 @@ export function ProfileView({ go }: { go: (r: Route) => void }) {
         </div>
 
         {/* Page Header */}
-        <PageHeader
-          eyebrow={t('profile.eyebrow')}
-          title={t('profile.title')}
-          body={t('profile.body')}
-        />
+        <h1 className="border-b border-rule pb-4 font-display text-[22px] leading-tight font-w450 text-ink">{t('profile.title')}</h1>
 
         {/* Content Grid */}
-        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Main Column: Edit Profile Form (8 cols) */}
           <div className="lg:col-span-8 flex flex-col gap-6">
             <form onSubmit={handleSubmit} className="flex flex-col gap-6">

@@ -39,6 +39,7 @@ describe('booking lifecycle (e2e)', () => {
       validateEnvironment({
         DATABASE_URL: process.env.DATABASE_URL,
         JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
+        JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
       }),
     );
     app = created.app;

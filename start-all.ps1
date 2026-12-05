@@ -22,25 +22,62 @@ foreach ($port in @(3000, 5174)) {
   }
 }
 
-# Optional: Run Prisma seed against Supabase
+$BackendDir = Join-Path $RootDir "backend"
+$FrontendDir = Join-Path $RootDir "frontend"
+
+# Preflight: backend needs a .env with DATABASE_URL and JWT_ACCESS_SECRET
+$EnvFile = Join-Path $BackendDir ".env"
+if (-not (Test-Path $EnvFile) -and -not (Test-Path (Join-Path $BackendDir ".env.local"))) {
+  Write-Host "ERROR: backend\.env is missing. Copy backend\.env.example to backend\.env and fill in DATABASE_URL and JWT_ACCESS_SECRET." -ForegroundColor Red
+  exit 1
+}
+
+# Preflight: install dependencies if missing
+if (-not (Test-Path (Join-Path $BackendDir "node_modules"))) {
+  Write-Host "Installing backend dependencies (pnpm install)..." -ForegroundColor Yellow
+  Push-Location $BackendDir; pnpm install; Pop-Location
+}
+if (-not (Test-Path (Join-Path $FrontendDir "node_modules"))) {
+  Write-Host "Installing frontend dependencies (npm ci)..." -ForegroundColor Yellow
+  Push-Location $FrontendDir; npm ci; Pop-Location
+}
+
+# Preflight: generate the Prisma client (gitignored, so absent on fresh clones)
+if (-not (Test-Path (Join-Path $BackendDir "src\generated\prisma\client.ts"))) {
+  Write-Host "Generating Prisma client..." -ForegroundColor Yellow
+  Push-Location $BackendDir; pnpm prisma:generate; Pop-Location
+}
+
+# Preflight: the backend only runs against Supabase
+if (Test-Path $EnvFile) {
+  $dbLine = Select-String -Path $EnvFile -Pattern '^DATABASE_URL=(.+)$' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $dbLine) {
+    Write-Host "ERROR: DATABASE_URL is empty in backend\.env. Paste your Supabase connection strings (see backend\.env.example)." -ForegroundColor Red
+    exit 1
+  }
+  if ($dbLine.Line -notmatch 'supabase\.(com|co)') {
+    Write-Host "WARNING: DATABASE_URL does not look like a Supabase connection string." -ForegroundColor Yellow
+  }
+}
+
+# Optional: apply migrations and seed rooms/settings in Supabase
 if ($Seed) {
-  Write-Host "[0/3] Seeding Supabase database (Rooms 601, 602, 605 and accounts)..." -ForegroundColor Yellow
-  Push-Location "$RootDir\backend"
-  npx tsx prisma/seed.ts
+  Write-Host "[0/3] Applying migrations and seeding rooms 601, 602, 605 in Supabase..." -ForegroundColor Yellow
+  Push-Location $BackendDir
+  pnpm db:deploy
+  pnpm db:seed
   Pop-Location
   Write-Host ""
 }
 
 # 1. Start ExpressJS Backend on Port 3000
 Write-Host "[1/3] Starting ExpressJS Backend (http://127.0.0.1:3000/api/v1)..." -ForegroundColor Green
-$BackendDir = Join-Path $RootDir "backend"
 Start-Process powershell.exe -WorkingDirectory $BackendDir -ArgumentList "-NoExit", "-Command", "pnpm start"
 
 Start-Sleep -Seconds 2
 
 # 2. Start Vite Frontend on Port 5174
 Write-Host "[2/3] Starting Vite Frontend (http://127.0.0.1:5174)..." -ForegroundColor Green
-$FrontendDir = Join-Path $RootDir "frontend"
 Start-Process powershell.exe -WorkingDirectory $FrontendDir -ArgumentList "-NoExit", "-Command", "npm run dev -- --port 5174 --host 127.0.0.1 --strictPort"
 
 Start-Sleep -Seconds 2
@@ -60,16 +97,17 @@ if (-not $NoTunnel) {
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  All Services Activated!" -ForegroundColor Green
+$healthy = $false
+for ($i = 0; $i -lt 20; $i++) {
+  try { Invoke-RestMethod "http://127.0.0.1:3000/api/v1/health/ready" -TimeoutSec 2 | Out-Null; $healthy = $true; break } catch { Start-Sleep -Seconds 1 }
+}
+if ($healthy) { Write-Host "  All Services Activated!" -ForegroundColor Green }
+else { Write-Host "  Backend did not become healthy - check the backend window for errors." -ForegroundColor Red }
 Write-Host "----------------------------------------------------------"
 Write-Host "  Local Portal : http://127.0.0.1:5174"
 Write-Host "  Backend API  : http://127.0.0.1:3000/api/v1/health/ready"
 Write-Host "  Public URL   : Check the Cloudflare Tunnel window for the *.trycloudflare.com link"
 Write-Host "----------------------------------------------------------"
-Write-Host "  Test Accounts:"
-Write-Host "    Student 1  : student@tne.edu.vn"
-Write-Host "    Student 2  : student2@tne.edu.vn"
-Write-Host "    Manager    : manager@tne.edu.vn"
-Write-Host "    Demo accounts require SEED_DEMO_USERS=true and use DEMO_PASSWORD in backend/.env."
-Write-Host "    Bootstrap admin comes from ADMIN_EMAIL / ADMIN_PASSWORD in backend/.env."
+Write-Host "  Accounts: sign up in the portal. To make the first admin, run once in backend\:"
+Write-Host "    pnpm user:promote <your-email> ADMIN"
 Write-Host "==========================================================" -ForegroundColor Cyan
