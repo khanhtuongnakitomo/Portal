@@ -162,13 +162,27 @@ function pageQuery({ page, ...filters }: { page: number } & Record<string, strin
   return params.toString()
 }
 
-export function createRequester(token: string | null = null, onUnauthorized?: () => void) {
+/**
+ * Returns a fresh access token after the current one was rejected, or null when the
+ * session cannot be renewed. The refresh token itself is an httpOnly cookie.
+ */
+export type RenewAccess = () => Promise<string | null>
+
+export function createRequester(token: string | null = null, onUnauthorized?: () => void, renew?: RenewAccess) {
   return async function request<T>(path: string, method = 'GET', body?: object): Promise<(ApiResponse<T> & { status: number })> {
-    const headers: Record<string, string> = { Accept: 'application/json' }
-    if (token) headers.Authorization = `Bearer ${token}`
-    if (body) headers['Content-Type'] = 'application/json'
+    const send = (bearer: string | null) => {
+      const headers: Record<string, string> = { Accept: 'application/json' }
+      if (bearer) headers.Authorization = `Bearer ${bearer}`
+      if (body) headers['Content-Type'] = 'application/json'
+      // 'include' so the refresh cookie also reaches an API on another origin (VITE_API_URL).
+      return fetch(`${API_BASE}${path}`, { method, headers, body: body && JSON.stringify(body), credentials: 'include' })
+    }
     try {
-      const response = await fetch(`${API_BASE}${path}`, { method, headers, body: body && JSON.stringify(body) })
+      let response = await send(token)
+      if (response.status === 401 && token && renew) {
+        const renewed = await renew()
+        if (renewed) response = await send(renewed)
+      }
       if (response.status === 401 && token) {
         onUnauthorized?.()
         return { ok: false, status: 401, message: 'Session expired. Please sign in again.' }
@@ -186,8 +200,8 @@ export function createRequester(token: string | null = null, onUnauthorized?: ()
   }
 }
 
-export function createApi(token: string | null, onUnauthorized: () => void, ownerId = '') {
-  const request = createRequester(token, onUnauthorized)
+export function createApi(token: string | null, onUnauthorized: () => void, ownerId = '', renew?: RenewAccess) {
+  const request = createRequester(token, onUnauthorized, renew)
 
   async function signIn(path: string, method: 'POST', body: object): Promise<ApiResponse<ApiAuth>> {
     const result = await request<ApiAuth>(path, method, body)
@@ -212,6 +226,18 @@ export function createApi(token: string | null, onUnauthorized: () => void, owne
       return signIn('/auth/register', 'POST', {
         ...input, fullName: input.fullName.trim(), email: input.email.trim(), studentCode: input.studentCode.trim().toUpperCase(),
       })
+    },
+    /** Exchanges the refresh cookie for a new access token (and a rotated cookie). */
+    apiRefresh() {
+      return signIn('/auth/refresh', 'POST', {})
+    },
+    /** Revokes the refresh token on the server and clears its cookie. */
+    async apiLogout() {
+      try {
+        await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' })
+      } catch {
+        // Signing out locally must work even when the server is unreachable.
+      }
     },
     async apiMe() {
       return mapResponse(await request<ApiUser>('/users/me'), mapUser)

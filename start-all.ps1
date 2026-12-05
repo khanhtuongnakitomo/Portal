@@ -48,23 +48,24 @@ if (-not (Test-Path (Join-Path $BackendDir "src\generated\prisma\client.ts"))) {
   Push-Location $BackendDir; pnpm prisma:generate; Pop-Location
 }
 
-# Preflight: start the local Postgres container when .env points at localhost
-$dbLine = Select-String -Path $EnvFile -Pattern '^DATABASE_URL=.*@(localhost|127\.0\.0\.1):5432' -ErrorAction SilentlyContinue
-if ($dbLine -and (Get-Command docker -ErrorAction SilentlyContinue)) {
-  docker info *> $null
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "WARNING: Docker is not running - start Docker Desktop so the local Postgres can start." -ForegroundColor Red
-  } else {
-    Write-Host "Starting local Postgres (docker compose)..." -ForegroundColor Yellow
-    Push-Location $BackendDir; docker compose up -d --wait; pnpm db:deploy; Pop-Location
+# Preflight: the backend only runs against Supabase
+if (Test-Path $EnvFile) {
+  $dbLine = Select-String -Path $EnvFile -Pattern '^DATABASE_URL=(.+)$' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $dbLine) {
+    Write-Host "ERROR: DATABASE_URL is empty in backend\.env. Paste your Supabase connection strings (see backend\.env.example)." -ForegroundColor Red
+    exit 1
+  }
+  if ($dbLine.Line -notmatch 'supabase\.(com|co)') {
+    Write-Host "WARNING: DATABASE_URL does not look like a Supabase connection string." -ForegroundColor Yellow
   }
 }
 
-# Optional: Run Prisma seed against the database in backend\.env
+# Optional: apply migrations and seed rooms/settings in Supabase
 if ($Seed) {
-  Write-Host "[0/3] Seeding Supabase database (Rooms 601, 602, 605 and accounts)..." -ForegroundColor Yellow
-  Push-Location "$RootDir\backend"
-  npx tsx prisma/seed.ts
+  Write-Host "[0/3] Applying migrations and seeding rooms 601, 602, 605 in Supabase..." -ForegroundColor Yellow
+  Push-Location $BackendDir
+  pnpm db:deploy
+  pnpm db:seed
   Pop-Location
   Write-Host ""
 }
@@ -107,10 +108,6 @@ Write-Host "  Local Portal : http://127.0.0.1:5174"
 Write-Host "  Backend API  : http://127.0.0.1:3000/api/v1/health/ready"
 Write-Host "  Public URL   : Check the Cloudflare Tunnel window for the *.trycloudflare.com link"
 Write-Host "----------------------------------------------------------"
-Write-Host "  Test Accounts:"
-Write-Host "    Student 1  : student@tne.edu.vn"
-Write-Host "    Student 2  : student2@tne.edu.vn"
-Write-Host "    Manager    : manager@tne.edu.vn"
-Write-Host "    Demo accounts require SEED_DEMO_USERS=true and use DEMO_PASSWORD in backend/.env."
-Write-Host "    Bootstrap admin comes from ADMIN_EMAIL / ADMIN_PASSWORD in backend/.env."
+Write-Host "  Accounts: sign up in the portal. To make the first admin, run once in backend\:"
+Write-Host "    pnpm user:promote <your-email> ADMIN"
 Write-Host "==========================================================" -ForegroundColor Cyan

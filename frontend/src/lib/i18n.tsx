@@ -3,7 +3,6 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { studentTranslations } from '../student/studentTranslations'
 import { staffTranslations } from '../manager/staffTranslations'
 import { adminTranslations } from '../admin/adminTranslations'
-import { devTranslations } from '../dev/devTranslations'
 
 export type Locale = 'vi' | 'en'
 
@@ -12,7 +11,6 @@ export const translations = {
   vi: {
     staff: staffTranslations.vi,
     admin: adminTranslations.vi,
-    dev: import.meta.env.DEV ? devTranslations.vi : {},
     core: {
       combined: 'Tổng hợp {rooms}',
       MAINTENANCE: 'Đang bảo trì',
@@ -314,7 +312,6 @@ export const translations = {
   en: {
     staff: staffTranslations.en,
     admin: adminTranslations.en,
-    dev: import.meta.env.DEV ? devTranslations.en : {},
     core: {
       combined: '{rooms} combined',
       MAINTENANCE: 'Maintenance',

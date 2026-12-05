@@ -88,6 +88,7 @@ model User {
   auditLogs           AuditLog[]             @relation("AuditActor")
   settingsUpdates     SystemSetting[]        @relation("SettingUpdater")
   emailNotifications  NotificationOutbox[]   @relation("NotificationRecipient")
+  refreshTokens       RefreshToken[]
 
   @@index([role, status])
   @@map("users")
@@ -263,5 +264,23 @@ model SystemSetting {
 
   @@index([updatedById])
   @@map("system_settings")
+  @@schema("app")
+}
+
+/// One row per issued refresh token (the JWT's jti). Rotation revokes the old row and
+/// links it to its replacement; reusing a revoked token revokes the whole family.
+model RefreshToken {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([familyId])
+  @@map("refresh_tokens")
   @@schema("app")
 }

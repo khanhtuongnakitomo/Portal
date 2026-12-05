@@ -20,6 +20,11 @@ type BookingInput = Slot & { title: string; purpose: string; attendeeCount: numb
 type BlockInput = Slot & { reason: string; displace: boolean }
 type BlockInterval = Pick<Slot, 'start' | 'end'>
 type Session = { token: string; user: User; expiresAt: number }
+/** Outcome of exchanging the refresh cookie for a new access token. */
+type Renewal = { token: string } | 'denied' | 'unavailable'
+
+const RENEW_BEFORE_EXPIRY_MS = 60_000
+const RENEW_RETRY_MS = 15_000
 type Read = 'calendar' | 'rooms' | 'settings' | 'mine' | 'today' | 'overdue' | 'pending' | 'users' | 'audit'
 type Api = ReturnType<typeof createApi>
 type CalendarRange = { from: Date; to: Date }
@@ -218,6 +223,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    // Revoke the refresh token server-side; local sign-out does not wait for it.
+    void createApi(null, () => {}).apiLogout()
     reset()
     setSessionRecovery(null)
     localStorage.removeItem(TOKEN_KEY)
@@ -235,6 +242,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const serialized = localStorage.getItem(TOKEN_KEY)
     const saved = readSession(serialized)
     if (sameIdentity(saved, activeSession.current) || (serialized !== null && serialized === restoringStorage.current)) return
+    // Another tab renewed the access token for the same account: adopt it without reloading data.
+    const active = activeSession.current
+    if (saved && active && saved.user.id === active.user.id && saved.expiresAt >= active.expiresAt) {
+      activeSession.current = saved
+      setSession(saved)
+      return
+    }
     reset()
     clearLegacyStorage()
     const started = epoch.current
@@ -245,7 +259,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     restoringStorage.current = serialized
     setSessionRecovery('checking')
-    const result = await createApi(saved.token, () => {}).apiMe()
+    // After a reload the saved access token may have expired; renew it with the refresh cookie.
+    let { token, expiresAt } = saved
+    const renew = async () => {
+      const renewed = await createApi(null, () => {}).apiRefresh()
+      if (!renewed.ok || renewed.data.user.id !== saved.user.id) return null
+      token = renewed.data.accessToken
+      expiresAt = Date.now() + renewed.data.expiresIn * 1000
+      return token
+    }
+    const result = await createApi(saved.token, () => {}, '', renew).apiMe()
     if (started !== epoch.current) return
     if (localStorage.getItem(TOKEN_KEY) !== serialized) {
       // The queued storage event will load the newer session.
@@ -262,8 +285,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       return
     }
-    install({ ...saved, user: result.data })
+    install({ ...saved, token, expiresAt, user: result.data })
   }, [addToast, install, logout, reset])
+
+  // One renewal at a time per tab; concurrent callers share it.
+  const renewal = useRef<Promise<Renewal> | null>(null)
+  const renewAccess = useCallback((): Promise<Renewal> => {
+    if (renewal.current) return renewal.current
+    const started = epoch.current
+    const current = activeSession.current
+    const pendingRenewal = (async (): Promise<Renewal> => {
+      const result = await createApi(null, () => {}).apiRefresh()
+      if (started !== epoch.current) return 'denied'
+      // 429 or a network failure is temporary; only 401 means the session is over.
+      if (!result.ok) return result.status === 401 ? 'denied' : 'unavailable'
+      const { accessToken, expiresIn, user } = result.data
+      if (!current || user.id !== current.user.id) return 'denied'
+      install({ token: accessToken, user: mapUser(user), expiresAt: Date.now() + expiresIn * 1000 })
+      return { token: accessToken }
+    })().finally(() => { renewal.current = null })
+    renewal.current = pendingRenewal
+    return pendingRenewal
+  }, [install])
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -288,23 +331,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) return
     const started = epoch.current
-    let timer: number
-    const check = () => {
+    let timer: number | undefined
+    let cancelled = false
+    // Renew shortly before the access token expires; sign out only once renewal is refused,
+    // or the token has expired while the server stayed unreachable.
+    const check = async () => {
       const remaining = session.expiresAt - Date.now()
-      if (remaining <= 0) expire(session.token, started)
-      else timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647))
+      if (remaining > RENEW_BEFORE_EXPIRY_MS) {
+        timer = window.setTimeout(check, Math.min(remaining - RENEW_BEFORE_EXPIRY_MS, 2_147_483_647))
+        return
+      }
+      const outcome = await renewAccess()
+      // A successful renewal installs a new session, which re-runs this effect.
+      if (cancelled || typeof outcome === 'object') return
+      if (outcome === 'denied' || Date.now() >= session.expiresAt) expire(session.token, started)
+      else timer = window.setTimeout(check, RENEW_RETRY_MS)
     }
-    check()
-    return () => window.clearTimeout(timer)
-  }, [expire, session])
+    void check()
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [expire, renewAccess, session])
 
   const apiForSession = useCallback(() => {
     const started = epoch.current
     const current = activeSession.current
+    const renew = async () => {
+      const outcome = await renewAccess()
+      return typeof outcome === 'object' ? outcome.token : null
+    }
     return createApi(current?.token ?? null, () => {
       if (current) expire(current.token, started)
-    }, current?.user.id)
-  }, [expire])
+    }, current?.user.id, current ? renew : undefined)
+  }, [expire, renewAccess])
 
   const load = useCallback(async <T,>(
     key: Read,

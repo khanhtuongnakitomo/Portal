@@ -28,7 +28,7 @@ DESIGN.md                Tài liệu Design System & Style Guide chi tiết
 
 ---
 
-Backend hiện đã triển khai ERD v2, Resend email outbox cho manager và email kết quả duyệt/từ chối cho sinh viên, migration nâng cấp dữ liệu, unit test, PostgreSQL E2E test và CI GitHub Actions. Hai mẫu email sinh viên có tại [docs/BOOKING_EMAILS.md](docs/BOOKING_EMAILS.md).
+Backend hiện đã triển khai ERD v2, email outbox gửi qua Gmail cho manager và email kết quả duyệt/từ chối cho sinh viên, migration nâng cấp dữ liệu, unit test, PostgreSQL E2E test và CI GitHub Actions. Hai mẫu email sinh viên có tại [docs/BOOKING_EMAILS.md](docs/BOOKING_EMAILS.md).
 
 ## 🏛️ Vai trò người dùng (Roles)
 
@@ -63,12 +63,11 @@ npm run build
 
 ## ⚙️ Hướng dẫn chạy Backend
 
-Sau khi copy `.env.example`, đặt `JWT_ACCESS_SECRET`, `ADMIN_EMAIL` và `ADMIN_PASSWORD` trong `backend/.env` trước khi chạy seed và khởi động API.
+Database duy nhất là Supabase. Sau khi copy `.env.example`, dán `DATABASE_URL` và `DIRECT_URL` của Supabase và đặt `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (hai chuỗi ngẫu nhiên khác nhau) trong `backend/.env`.
 
 ```powershell
 cd backend
 Copy-Item .env.example .env
-docker compose up -d
 pnpm install
 pnpm prisma:generate
 pnpm db:deploy
@@ -76,8 +75,9 @@ pnpm db:seed
 pnpm start:dev
 ```
 
-Hợp đồng API: [docs/API_HANDOFF.md](docs/API_HANDOFF.md).
-Xem [hướng dẫn backend](backend/README.md) và [tài khoản demo / `pnpm db:reset-demo`](backend/README.md#tài-khoản-demo-và-reset-local).
+Không có tài khoản seed hay demo. Đăng ký trong portal, rồi chạy một lần `pnpm user:promote <email-của-bạn> ADMIN` để trở thành admin đầu tiên.
+
+Hợp đồng API: [docs/API_HANDOFF.md](docs/API_HANDOFF.md). Xem [hướng dẫn backend](backend/README.md).
 
 ---
 
@@ -86,6 +86,6 @@ Xem [hướng dẫn backend](backend/README.md) và [tài khoản demo / `pnpm d
 - **Icons:** `lucide-react`
 - **Typography:** IBM Plex Mono, Inter, Manrope
 - **Motion:** React Bits-inspired restrained animations (`BlurText`, `SplitText`, `Reveal`, `ScrollRevealText`, `ShinyText`)
-- **Backend:** Express 5, Prisma ORM, PostgreSQL, Docker, Resend
+- **Backend:** Express 5, Prisma ORM, Supabase (PostgreSQL), Gmail SMTP (nodemailer)
 
 Backend bám theo product overview ban đầu của Portal: room schedule, approval queue, email booking mới cho manager, digital pass, key tracker, overdue alerts, room blocking và fair-use limits.

@@ -8,7 +8,7 @@ Project TNE_Portal {
     - users là superclass; student_profiles, manager_profiles và admin_profiles là subclasses.
     - Bỏ refresh_tokens và key_pickup_window_minutes.
     - Booking chỉ còn một status cho toàn bộ vòng đời booking + chìa khóa.
-    - notification_outbox lưu email booking mới gửi manager qua Resend.
+    - notification_outbox lưu email booking mới gửi manager qua Gmail SMTP.
 
     Nguồn chuẩn: backend/prisma/schema.prisma và migration 20261103000000_apply_erd_v2.
 
@@ -63,7 +63,7 @@ Enum app.NotificationEventType {
 Enum app.NotificationStatus {
   PENDING [note: 'Sẵn sàng hoặc đang chờ thời điểm retry']
   PROCESSING [note: 'Worker đã claim row để gửi']
-  SENT [note: 'Resend đã nhận email thành công']
+  SENT [note: 'Gmail SMTP đã nhận email thành công']
   FAILED [note: 'Đã hết số lần retry']
 }
 
@@ -229,9 +229,9 @@ Table app.notification_outbox {
   attempts integer [not null, default: 0]
   next_attempt_at timestamptz(3) [not null, default: `CURRENT_TIMESTAMP`]
   locked_at timestamptz(3)
-  provider_message_id varchar(255) [note: 'Resend message id khi gửi thành công']
+  provider_message_id varchar(255) [note: 'Message-ID do Gmail SMTP trả về khi gửi thành công']
   last_error varchar(2000)
-  dedupe_key varchar(255) [not null, note: 'Cũng được gửi tới Resend làm idempotency key']
+  dedupe_key varchar(255) [not null, note: 'Dùng làm Message-ID cố định để client gộp email gửi lặp']
   created_at timestamptz(3) [not null, default: `CURRENT_TIMESTAMP`]
   updated_at timestamptz(3) [not null, note: 'Prisma @updatedAt quản lý']
   sent_at timestamptz(3)
@@ -250,7 +250,7 @@ Table app.notification_outbox {
 
   Note: '''
     Transactional outbox cho email. Booking và notification được commit cùng transaction; worker claim bằng
-    FOR UPDATE SKIP LOCKED, retry exponential và dùng dedupe_key để chống gửi trùng qua Resend.
+    FOR UPDATE SKIP LOCKED, retry exponential và dùng dedupe_key làm Message-ID để hạn chế email trùng.
   '''
 }
 
