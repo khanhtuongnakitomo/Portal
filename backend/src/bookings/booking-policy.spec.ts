@@ -59,7 +59,7 @@ describe('validateBookingWindow', () => {
     ).toThrow('same local calendar day');
   });
 
-  it('rejects a booking on weekends (Saturday or Sunday)', () => {
+  it('accepts bookings on weekends (Saturday or Sunday)', () => {
     expect(() =>
       validateBookingWindow(
         new Date('2026-11-01T02:00:00.000Z'), // Sunday
@@ -67,7 +67,7 @@ describe('validateBookingWindow', () => {
         settings,
         now,
       ),
-    ).toThrow('Bookings are only allowed on workdays (Monday–Friday)');
+    ).not.toThrow();
 
     expect(() =>
       validateStaffBookingWindow(
@@ -76,7 +76,7 @@ describe('validateBookingWindow', () => {
         settings,
         now,
       ),
-    ).toThrow('Bookings are only allowed on workdays (Monday–Friday)');
+    ).not.toThrow();
   });
 });
 

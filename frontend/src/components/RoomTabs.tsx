@@ -76,10 +76,11 @@ export function RoomTabs({
             )}
           >
             {on && <span className={cx('absolute inset-x-[-1px] top-[-1px] h-[3px] rounded-t-md', c.dot)} />}
-            <span className={cx('flex items-center gap-2 font-mono text-[14px] font-semibold', on ? 'text-ink' : 'text-graphite')}>
+            <span className={cx('flex max-w-full items-center gap-2 font-mono text-[14px] font-semibold', on ? 'text-ink' : 'text-graphite')}>
               <span className={cx('h-2.5 w-2.5 rounded-full shrink-0', c.dot)} />
-              [ {String(i + 1).padStart(2, '0')} / {t('common.room')} {r.code} ]
-              {n > 0 && <span className="rounded-sm bg-ink px-1 font-mono text-[10px] leading-[1.5] text-paper">{n}</span>}
+              <span className="truncate sm:hidden">{r.code}</span>
+              <span className="hidden truncate sm:inline">[ {String(i + 1).padStart(2, '0')} / {t('common.room')} {r.code} ]</span>
+              {n > 0 && <span className="shrink-0 rounded-sm bg-ink px-1 font-mono text-[10px] leading-[1.5] text-paper">{n}</span>}
             </span>
             <span className="font-mono text-[10px] text-steel truncate w-full">{r.status !== 'AVAILABLE' ? t(`core.${r.status}`) : r.name}</span>
           </button>

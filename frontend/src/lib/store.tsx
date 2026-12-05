@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from './i18n'
 import { createApi, mapUser, type ApiAuth, type ApiResponse } from './api'
-import { addDays, at, CAMPUS_TZ, durationMin, isWeekend, overlaps, parseHM, sameDay, startOfWeek, toCampusIso } from './time'
+import { addDays, at, CAMPUS_TZ, durationMin, isClosedDay, overlaps, parseHM, sameDay, startOfWeek, toCampusIso } from './time'
 import type { AccountStatus, AuditLog, Booking, BookingMember, Role, Room, RoomBlock, RoomStatus, Settings, User } from './types'
 
 export interface Toast {
@@ -639,7 +639,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const now = new Date()
       if (start <= now) return t('core.pastStart')
       if (start > addDays(now, settings.maxAdvanceDays)) return t('core.advance', { n: settings.maxAdvanceDays })
-      if (!sameDay(start, end) || isWeekend(start)) return t('core.workday')
+      if (!sameDay(start, end) || isClosedDay(start)) return t('core.workday')
       const open = parseHM(settings.openTime)
       const close = parseHM(settings.closeTime)
       if (start < at(start, open.h, open.m) || end > at(end, close.h, close.m)) return t('core.openHours', { open: settings.openTime, close: settings.closeTime })

@@ -7,6 +7,8 @@ export interface BrandLockupProps {
   showSubline?: boolean
   className?: string
   badgeText?: string
+  /** Hide the TNE wordmark below the sm breakpoint (compact app header on phones). */
+  compactOnMobile?: boolean
 }
 
 export function BrandLockup({
@@ -15,20 +17,22 @@ export function BrandLockup({
   showSubline = true,
   className,
   badgeText = 'PORTAL',
+  compactOnMobile = false,
 }: BrandLockupProps) {
   const isDark = variant === 'dark'
+  const portalBase = import.meta.env.BASE_URL || '/'
 
   const logoHeight =
-    size === 'sm' ? 'h-7 max-h-7' : size === 'lg' ? 'h-11 max-h-11' : 'h-8 max-h-8'
+    size === 'sm' ? 'h-7 max-h-7' : size === 'lg' ? 'h-8 max-h-8 sm:h-11 sm:max-h-11' : 'h-8 max-h-8'
 
   const titleSize =
-    size === 'sm' ? 'text-[13px]' : size === 'lg' ? 'text-[17px]' : 'text-[14px]'
+    size === 'sm' ? 'text-[13px]' : size === 'lg' ? 'text-[14px] sm:text-[17px]' : 'text-[14px]'
 
   const roomsSize =
-    size === 'sm' ? 'text-[12px]' : size === 'lg' ? 'text-[15px]' : 'text-[13px]'
+    size === 'sm' ? 'text-[12px]' : size === 'lg' ? 'text-[13px] sm:text-[15px]' : 'text-[13px]'
 
   const sublineSize =
-    size === 'sm' ? 'text-[9px]' : size === 'lg' ? 'text-[11px]' : 'text-[9.5px]'
+    size === 'sm' ? 'text-[9px]' : size === 'lg' ? 'text-[9.5px] sm:text-[11px]' : 'text-[9.5px]'
 
   return (
     <div className={cx('flex items-center gap-2.5 sm:gap-3 select-none group shrink-0 whitespace-nowrap', className)}>
@@ -41,8 +45,17 @@ export function BrandLockup({
         )}
       />
 
+      {/* Portal app mark, shown beside (not instead of) the university lockup */}
+      <img
+        src={`${portalBase.endsWith('/') ? portalBase : `${portalBase}/`}portal-logo-128.png`}
+        alt="Portal"
+        className={cx(logoHeight, 'aspect-square w-auto shrink-0 object-contain select-none')}
+        loading="eager"
+        decoding="async"
+      />
+
       {/* Distinctive Two-Tier Brand Typographic Identity */}
-      <div className="flex flex-col justify-center shrink-0 whitespace-nowrap">
+      <div className={cx('flex-col justify-center shrink-0 whitespace-nowrap', compactOnMobile ? 'hidden sm:flex' : 'flex')}>
         {/* Tier 1: Main Brand & System Function */}
         <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
           <div className="flex items-center gap-1.5 leading-none shrink-0 whitespace-nowrap">
@@ -81,7 +94,7 @@ export function BrandLockup({
           {badgeText && (
             <span
               className={cx(
-                'inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider transition-colors shrink-0 whitespace-nowrap',
+                'hidden sm:inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider transition-colors shrink-0 whitespace-nowrap',
                 isDark
                   ? 'border-white/20 bg-white/10 text-white/90 group-hover:border-tint group-hover:text-tint'
                   : 'border-rule/80 bg-ice/70 text-graphite group-hover:border-accent/40 group-hover:text-accent',

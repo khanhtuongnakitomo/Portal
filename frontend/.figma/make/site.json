@@ -4,6 +4,9 @@
   "robots": {
     "index": false
   },
+  "icons": {
+    "icon": "/favicon-32x32.png"
+  },
   "accessibility": {
     "addBypassLinks": false,
     "ignoreReducedMotion": false

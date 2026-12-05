@@ -22,7 +22,45 @@ foreach ($port in @(3000, 5174)) {
   }
 }
 
-# Optional: Run Prisma seed against Supabase
+$BackendDir = Join-Path $RootDir "backend"
+$FrontendDir = Join-Path $RootDir "frontend"
+
+# Preflight: backend needs a .env with DATABASE_URL and JWT_ACCESS_SECRET
+$EnvFile = Join-Path $BackendDir ".env"
+if (-not (Test-Path $EnvFile) -and -not (Test-Path (Join-Path $BackendDir ".env.local"))) {
+  Write-Host "ERROR: backend\.env is missing. Copy backend\.env.example to backend\.env and fill in DATABASE_URL and JWT_ACCESS_SECRET." -ForegroundColor Red
+  exit 1
+}
+
+# Preflight: install dependencies if missing
+if (-not (Test-Path (Join-Path $BackendDir "node_modules"))) {
+  Write-Host "Installing backend dependencies (pnpm install)..." -ForegroundColor Yellow
+  Push-Location $BackendDir; pnpm install; Pop-Location
+}
+if (-not (Test-Path (Join-Path $FrontendDir "node_modules"))) {
+  Write-Host "Installing frontend dependencies (npm ci)..." -ForegroundColor Yellow
+  Push-Location $FrontendDir; npm ci; Pop-Location
+}
+
+# Preflight: generate the Prisma client (gitignored, so absent on fresh clones)
+if (-not (Test-Path (Join-Path $BackendDir "src\generated\prisma\client.ts"))) {
+  Write-Host "Generating Prisma client..." -ForegroundColor Yellow
+  Push-Location $BackendDir; pnpm prisma:generate; Pop-Location
+}
+
+# Preflight: start the local Postgres container when .env points at localhost
+$dbLine = Select-String -Path $EnvFile -Pattern '^DATABASE_URL=.*@(localhost|127\.0\.0\.1):5432' -ErrorAction SilentlyContinue
+if ($dbLine -and (Get-Command docker -ErrorAction SilentlyContinue)) {
+  docker info *> $null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "WARNING: Docker is not running - start Docker Desktop so the local Postgres can start." -ForegroundColor Red
+  } else {
+    Write-Host "Starting local Postgres (docker compose)..." -ForegroundColor Yellow
+    Push-Location $BackendDir; docker compose up -d --wait; pnpm db:deploy; Pop-Location
+  }
+}
+
+# Optional: Run Prisma seed against the database in backend\.env
 if ($Seed) {
   Write-Host "[0/3] Seeding Supabase database (Rooms 601, 602, 605 and accounts)..." -ForegroundColor Yellow
   Push-Location "$RootDir\backend"
@@ -33,14 +71,12 @@ if ($Seed) {
 
 # 1. Start ExpressJS Backend on Port 3000
 Write-Host "[1/3] Starting ExpressJS Backend (http://127.0.0.1:3000/api/v1)..." -ForegroundColor Green
-$BackendDir = Join-Path $RootDir "backend"
 Start-Process powershell.exe -WorkingDirectory $BackendDir -ArgumentList "-NoExit", "-Command", "pnpm start"
 
 Start-Sleep -Seconds 2
 
 # 2. Start Vite Frontend on Port 5174
 Write-Host "[2/3] Starting Vite Frontend (http://127.0.0.1:5174)..." -ForegroundColor Green
-$FrontendDir = Join-Path $RootDir "frontend"
 Start-Process powershell.exe -WorkingDirectory $FrontendDir -ArgumentList "-NoExit", "-Command", "npm run dev -- --port 5174 --host 127.0.0.1 --strictPort"
 
 Start-Sleep -Seconds 2
@@ -60,7 +96,12 @@ if (-not $NoTunnel) {
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  All Services Activated!" -ForegroundColor Green
+$healthy = $false
+for ($i = 0; $i -lt 20; $i++) {
+  try { Invoke-RestMethod "http://127.0.0.1:3000/api/v1/health/ready" -TimeoutSec 2 | Out-Null; $healthy = $true; break } catch { Start-Sleep -Seconds 1 }
+}
+if ($healthy) { Write-Host "  All Services Activated!" -ForegroundColor Green }
+else { Write-Host "  Backend did not become healthy - check the backend window for errors." -ForegroundColor Red }
 Write-Host "----------------------------------------------------------"
 Write-Host "  Local Portal : http://127.0.0.1:5174"
 Write-Host "  Backend API  : http://127.0.0.1:3000/api/v1/health/ready"

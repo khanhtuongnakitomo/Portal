@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { ACTIVE_STATUSES, useLookups, useStore } from '@/lib/store'
 import type { Booking, RoomBlock } from '@/lib/types'
-import { addDays, at, durationMin, fmtDate, fmtRange, fmtTime, fromLocalInput, isWeekend, overlaps, parseHM, sameDay, startOfDay, toLocalInput } from '@/lib/time'
+import { addDays, at, durationMin, fmtDate, fmtRange, fmtTime, fromLocalInput, isClosedDay, overlaps, parseHM, sameDay, startOfDay, toLocalInput } from '@/lib/time'
 import { conflictBands, conflictMap, CONFLICT_COLORS } from '@/lib/conflicts'
 import { Button, Input, cx } from '@/components/ui'
 import type { AssignModalInitial } from './AssignActivityModal'
@@ -29,7 +29,7 @@ export function DayMatrixView({
   const { t, locale } = useI18n()
   const now = new Date()
   const dayStart = useMemo(() => startOfDay(selectedDay), [selectedDay])
-  const closed = isWeekend(dayStart)
+  const closed = isClosedDay(dayStart)
 
   const { openTime, closeTime } = settings
   const { dayOpen, dayClose, rows } = useMemo(() => {

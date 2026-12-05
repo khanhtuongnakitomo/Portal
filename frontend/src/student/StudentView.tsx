@@ -4,7 +4,7 @@ import { ACTIVE_STATUSES, useStore } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { addDays, at, ensureWorkday, fmtDuration, fmtShort, minutesOfDay, parseHM, sameDay, startOfWeek } from '@/lib/time'
 import { Button, Eyebrow, Tag, cx } from '@/components/ui'
-import { NavItem, PageHeader, TopNav } from '@/components/Shell'
+import { NavItem, TopNav } from '@/components/Shell'
 import { RoomTabs } from '@/components/RoomTabs'
 import { Reveal, ScrollRevealText, SplitText } from '@/components/effects'
 import { WeekCalendar, type Selection } from './WeekCalendar'
@@ -22,6 +22,7 @@ export function StudentView() {
   const [activeBooking, setActiveBooking] = useState<{ id: string; el: HTMLElement } | null>(null)
   const checkingBooking = useRef<typeof activeBooking>(null)
   const [drawer, setDrawer] = useState(false)
+  const shortScreen = useShortScreen()
 
   useEffect(() => {
     const first = rooms[0]
@@ -43,12 +44,13 @@ export function StudentView() {
   if (!room) return (
     <>
       <TopNav />
-      <main className="mx-auto max-w-[1440px] px-6 pt-10">
-        <PageHeader
-          eyebrow={t('student.eyebrow')}
-          title={t(connection === 'connecting' ? 'student.loadingRooms' : connection === 'offline' ? 'student.inventoryUnavailable' : 'student.noRooms')}
-          right={<Button variant="outline" onClick={() => setDrawer(true)}>{t('nav.myBookings')}</Button>}
-        />
+      <main className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-4">
+          <h1 className="font-display text-[22px] leading-tight font-w450 text-ink">
+            {t(connection === 'connecting' ? 'student.loadingRooms' : connection === 'offline' ? 'student.inventoryUnavailable' : 'student.noRooms')}
+          </h1>
+          <Button variant="outline" onClick={() => setDrawer(true)}>{t('nav.myBookings')}</Button>
+        </div>
         {connection === 'offline' && <Button className="mt-4" onClick={() => void refreshData()}>{t('student.retryConnection')}</Button>}
       </main>
       <MyBookingsDrawer open={drawer} onClose={() => setDrawer(false)} />
@@ -81,30 +83,11 @@ export function StudentView() {
         </NavItem>
       </TopNav>
 
-      <main className="mx-auto max-w-[1440px] px-6 pt-10">
-        <PageHeader
-          eyebrow={t('student.eyebrow')}
-          title={t('student.heroTitle')}
-          body={t('student.heroBody')}
-          right={
-            <Reveal stagger className="grid grid-cols-2 border-t border-l border-rule sm:grid-cols-4">
-              {[
-                [t('student.bookingWindow'), t('student.windowValue', { count: settings.maxAdvanceDays })],
-                [t('common.hours'), `${settings.openTime}–${settings.closeTime}`],
-                [t('common.maxLength'), fmtDuration(settings.maxDurationMinutes, locale)],
-                [t('common.activeBookings'), `${active.length} / ${settings.maxActiveBookings}`],
-              ].map(([k, v]) => (
-                <div key={k} className="min-w-[120px] border-r border-b border-rule px-4 py-3">
-                  <div className="font-mono text-[11px] text-steel">{k}</div>
-                  <div className="mt-1 font-mono text-[16px] font-semibold text-ink">{v}</div>
-                </div>
-              ))}
-            </Reveal>
-          }
-        />
+      <main className="mx-auto max-w-[1440px] px-4 pt-4 sm:px-6">
+        <h1 className="sr-only">{t('nav.bookRoom')}</h1>
 
-        <div className="mt-10 grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <Reveal as="section">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <Reveal as="section" className="min-w-0">
             <RoomTabs
               rooms={rooms}
               activeId={room.id}
@@ -119,8 +102,8 @@ export function StudentView() {
 
             <div className="rounded-lg rounded-tl-none border border-ink bg-paper">
               {/* toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule px-4 py-3">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule px-3 py-2 sm:px-4">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="outline"
                     className="!rounded-md !p-1.5"
@@ -157,12 +140,12 @@ export function StudentView() {
                   >
                     {t('student.thisWeek')}
                   </Button>
-                  <div className="ml-2 font-mono text-[13px] font-semibold text-ink">
+                  <div className="font-mono text-[13px] font-semibold text-ink">
                     {fmtShort(weekStart, locale)} — {fmtShort(addDays(weekStart, 6), locale)} · {t('student.monToSun')}
                   </div>
                   <Button size="xs" onClick={openReservation}>{t('student.newReservation')}</Button>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-graphite">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-graphite">
                   <Legend swatch="border border-accent bg-accent" label={t('student.yours')} />
                   <Legend swatch="border border-dashed border-meta" label={t('student.yoursPending')} />
                   <Legend swatch="border border-[#b9c0cb] bg-reserved" label={t('student.reserved')} />
@@ -214,6 +197,7 @@ export function StudentView() {
                     }}
                     activeId={activeBooking?.id}
                     allRooms={false}
+                    rowHeight={shortScreen ? 22 : undefined}
                     rooms={rooms}
                   />
                 </div>
@@ -221,15 +205,15 @@ export function StudentView() {
             </div>
           </Reveal>
 
-          <Reveal as="aside" stagger className="flex flex-col gap-6">
-            <div className="rounded-lg bg-ice p-6">
+          <Reveal as="aside" stagger className="flex flex-col gap-5">
+            <div className="rounded-lg bg-ice p-5">
               <Eyebrow>
                 {t('student.roomFloor', { code: room.code, floor: room.floor })}
               </Eyebrow>
-              <h3 className="mt-3 font-display text-feature font-w450 text-ink">
+              <h2 className="mt-2 font-display text-feature font-w450 text-ink">
                 <SplitText key={room.id} text={room.name} />
-              </h3>
-              <div className="mt-4 grid grid-cols-2 gap-px border border-rule bg-rule">
+              </h2>
+              <div className="mt-3 grid grid-cols-2 gap-px border border-rule bg-rule">
                 <div className="bg-paper px-3 py-2">
                   <div className="font-mono text-[10px] text-steel">{t('student.approval')}</div>
                   <div className="font-mono text-[13px] font-semibold text-accent">{t(room.autoApprove ? 'student.autoWhenFree' : 'student.managerRole')}</div>
@@ -238,8 +222,19 @@ export function StudentView() {
                   <div className="font-mono text-[10px] text-steel">{t('student.keyPickup')}</div>
                   <div className="font-mono text-[12px] font-semibold text-ink">{t('student.managerOffice')}</div>
                 </div>
+                {[
+                  [t('common.hours'), `${settings.openTime}–${settings.closeTime}`],
+                  [t('common.maxLength'), fmtDuration(settings.maxDurationMinutes, locale)],
+                  [t('student.bookingWindow'), t('student.windowValue', { count: settings.maxAdvanceDays })],
+                  [t('common.activeBookings'), `${active.length} / ${settings.maxActiveBookings}`],
+                ].map(([k, v]) => (
+                  <div key={k} className="bg-paper px-3 py-2">
+                    <div className="font-mono text-[10px] text-steel">{k}</div>
+                    <div className="font-mono text-[12px] font-semibold text-ink">{v}</div>
+                  </div>
+                ))}
               </div>
-              <div className="mt-4 flex flex-wrap gap-1.5">
+              <div className="mt-3 flex flex-wrap gap-1.5">
                 {room.features.map((f) => (
                   <Tag key={f}>{f}</Tag>
                 ))}
@@ -309,4 +304,18 @@ function Legend({ swatch, label }: { swatch: string; label: string }) {
       {label}
     </span>
   )
+}
+
+// Laptop-height screens get shorter calendar rows so the working day fits without page scrolling.
+const SHORT_SCREEN = '(max-height: 880px)'
+function useShortScreen() {
+  const [short, setShort] = useState(() => window.matchMedia(SHORT_SCREEN).matches)
+  useEffect(() => {
+    const query = window.matchMedia(SHORT_SCREEN)
+    const update = () => setShort(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return short
 }

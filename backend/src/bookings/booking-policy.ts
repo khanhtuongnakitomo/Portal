@@ -43,14 +43,7 @@ export function validateBookingWindow(
 
   const localStart = localParts(start, settings.timezone);
   const localEnd = localParts(end, settings.timezone);
-  if (
-    localStart.weekday === 'Sat' ||
-    localStart.weekday === 'Sun' ||
-    localEnd.weekday === 'Sat' ||
-    localEnd.weekday === 'Sun'
-  ) {
-    throw new BadRequestException('Bookings are only allowed on workdays (Monday–Friday)');
-  }
+  // Rooms are open every day of the week, weekends included.
 
   if (
     localStart.year !== localEnd.year ||
@@ -86,14 +79,6 @@ export function validateStaffBookingWindow(
 
   const localStart = localParts(start, settings.timezone);
   const localEnd = localParts(end, settings.timezone);
-  if (
-    localStart.weekday === 'Sat' ||
-    localStart.weekday === 'Sun' ||
-    localEnd.weekday === 'Sat' ||
-    localEnd.weekday === 'Sun'
-  ) {
-    throw new BadRequestException('Bookings are only allowed on workdays (Monday–Friday)');
-  }
 
   if (
     localStart.year !== localEnd.year ||
